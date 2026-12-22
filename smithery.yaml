@@ -1,0 +1,5 @@
+startCommand:
+  type: http
+  url: https://mcp.apify.com/?actors=recallradar-hq/edi-supply-chain-bridge
+name: EDI Supply-Chain Bridge MCP
+description: Bi-directional ANSI X12 (850/855/856/810/997) & UN/EDIFACT (ORDERS/DESADV/INVOIC) parser, chargeback auditor, 856 ASN/810 compiler & 997 ACK generator.

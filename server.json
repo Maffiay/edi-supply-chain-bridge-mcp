@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Maffiay/edi-supply-chain-bridge-mcp",
+  "description": "Bi-directional ANSI X12 (850/856/810/997) & EDIFACT parser, chargeback auditor & 856/810 compiler.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/Maffiay/edi-supply-chain-bridge-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.apify.com/?actors=recallradar-hq/edi-supply-chain-bridge"
+    }
+  ]
+}

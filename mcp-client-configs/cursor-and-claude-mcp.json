@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "edi-supply-chain-bridge": {
+      "url": "https://mcp.apify.com/?actors=recallradar-hq/edi-supply-chain-bridge",
+      "headers": {
+        "Authorization": "Bearer YOUR_APIFY_API_TOKEN"
+      }
+    }
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "name": "End-to-End Retail EDI 850 PO -> Compile 856 ASN + Print GS1-128 ZPL & 4x6 Carton Labels",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🚀 Dual-Engine Retail Fulfillment Pipeline (EDI 850 -> 856 ASN -> Zebra GS1-128 ZPL + 4x6 PDF)\n\nAutomates the entire Walmart / Amazon Vendor Central / Target warehouse fulfillment loop with **100% official n8n Cloud nodes** and **zero $500/mo legacy EDI or Labelary fees**:\n\n1. **Parse Inbound EDI 850 PO** + generate instant `997` ACK via **EDI Supply-Chain Bridge**:\n   https://apify.com/recallradar-hq/edi-supply-chain-bridge\n2. **Auto-Build Shipment & Compile X12 856 ASN** (exact HL hierarchy, Mod-10 SSCC-18, SE01 counts) + synchronized `label_docuforge_request_body`.\n3. **Print GS1-128 & SSCC-18 Zebra `.zpl` + 4x6 Carton PDF Labels** via **Label & DocuForge**:\n   https://apify.com/recallradar-hq/label-docuforge-zpl-pdf\n\n### Setup (1 Apify Token Powers Both Engines!)\n- Every free Apify account includes **$5/mo free credits** (~1,000 EDI transactions + ~1,250 labels).\n- Create 1 **Generic Header Auth** credential (`Authorization: Bearer YOUR_APIFY_TOKEN`) and assign it to all 3 HTTP Request nodes.",
+        "height": 380,
+        "width": 580,
+        "color": 5
+      },
+      "id": "sticky-dual-chain-guide",
+      "name": "Dual-Engine EDI + GS1 Label Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [120, 40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "retail-edi-850-to-856-and-gs1-labels",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-receive-850",
+      "name": "Receive Retail EDI 850 PO",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 480],
+      "webhookId": "retail-edi-850-to-856-gs1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://recallradar-hq--edi-supply-chain-bridge.apify.actor/api/v1/parse",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ edi: $json.body?.edi || $json.edi || $json.body, autoGenerate997: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "http-parse-850",
+      "name": "1. Parse EDI 850 PO & Auto-997 (EDI Bridge)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transform parsed 850 PO JSON into an 856 ASN compile payload with 17-digit SSCC-18 bases (auto Mod-10 checked by EDI Bridge)\nconst resp = $input.first().json;\nconst tx = resp.transactions?.[0];\nif (!tx || tx.audit_status === 'CHARGEBACK_RISK_ERRORS') {\n  throw new Error('Inbound 850 failed pre-flight audit: ' + JSON.stringify(tx?.compliance_audit?.errors || []));\n}\nconst doc = tx.document;\nconst poNumber = doc.po_number || 'PO-UNKNOWN';\nconst today = new Date().toISOString().slice(0, 10);\nconst shipId = 'ASN-' + poNumber.replace(/[^A-Za-z0-9]/g, '').slice(-8);\nconst gs1Prefix = '00614141';\n\nconst cartons = (doc.line_items || []).map((line, idx) => {\n  const serial9 = String(100000001 + idx).padStart(9, '0');\n  return {\n    sscc18: gs1Prefix + serial9,\n    autoCompleteSsccCheckDigit: true,\n    weightLbs: Number(line.pack_info?.size) || 18,\n    items: [\n      {\n        lineNumber: line.line_number,\n        upc: line.identifiers?.upc,\n        gtin: line.identifiers?.gtin_14,\n        vendorSku: line.identifiers?.vendor_sku || line.identifiers?.sku || 'SKU-' + (idx + 1),\n        buyerSku: line.identifiers?.buyer_sku,\n        description: line.description || 'RETAIL MERCHANDISE',\n        quantityShipped: line.quantity_ordered,\n        quantityOrdered: line.quantity_ordered,\n        uom: line.uom || 'EA'\n      }\n    ]\n  };\n});\n\nreturn [\n  {\n    json: {\n      inbound_997_ack: resp.ack_997?.ack_997_edi || '',\n      compile_856_payload: {\n        documentType: '856',\n        interchange: {\n          senderQualifier: resp.interchange?.receiver_qualifier || '12',\n          senderId: resp.interchange?.receiver_id || '8005550199',\n          receiverQualifier: resp.interchange?.sender_qualifier || '08',\n          receiverId: resp.interchange?.sender_id || '9254110060',\n          controlNumber: String((Number(resp.interchange?.control_number) || 1000) + 10),\n          version: '004010',\n          usageIndicator: 'P'\n        },\n        shipment: {\n          shipmentId: shipId,\n          shipDate: today,\n          scac: doc.header?.carrier?.scac || 'FDEG',\n          carrierName: doc.header?.carrier?.routing || 'FEDEX GROUND',\n          bolNumber: 'BOL-' + shipId,\n          grossWeightLbs: cartons.reduce((acc, c) => acc + c.weightLbs, 0),\n          shipFrom: doc.parties?.vendor || doc.parties?.seller || { name: 'SUPPLIER FULFILLMENT CENTER', city: 'ONTARIO', state: 'CA', postalCode: '91761', country: 'US' },\n          shipTo: doc.parties?.ship_to || doc.parties?.buyer || { name: 'RETAIL DC', city: 'BENTONVILLE', state: 'AR', postalCode: '72716', country: 'US' },\n          orders: [\n            {\n              poNumber,\n              poDate: doc.document_date,\n              department: doc.header?.department_number,\n              vendorId: doc.header?.vendor_id,\n              cartons\n            }\n          ]\n        }\n      }\n    }\n  }\n];"
+      },
+      "id": "code-build-856-payload",
+      "name": "2. Map 850 Lines -> 856 ASN Shipment Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://recallradar-hq--edi-supply-chain-bridge.apify.actor/api/v1/compile",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.compile_856_payload) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "http-compile-856",
+      "name": "3. Compile X12 856 ASN & GS1 Payloads (EDI Bridge)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://recallradar-hq--label-docuforge-zpl-pdf.apify.actor/api/v1/gs1/carton",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.label_docuforge_request_body) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "http-render-gs1-labels",
+      "name": "4. Generate GS1-128 ZPL & 4x6 Carton PDF (Label & DocuForge)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1280, 480]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "out1",
+              "name": "status",
+              "value": "ASN_AND_CARTON_LABELS_READY",
+              "type": "string"
+            },
+            {
+              "id": "out2",
+              "name": "shipment_id",
+              "value": "={{ $('3. Compile X12 856 ASN & GS1 Payloads (EDI Bridge)').item.json.document_number }}",
+              "type": "string"
+            },
+            {
+              "id": "out3",
+              "name": "asn_856_edi",
+              "value": "={{ $('3. Compile X12 856 ASN & GS1 Payloads (EDI Bridge)').item.json.edi_text }}",
+              "type": "string"
+            },
+            {
+              "id": "out4",
+              "name": "asn_856_audit_status",
+              "value": "={{ $('3. Compile X12 856 ASN & GS1 Payloads (EDI Bridge)').item.json.compliance_audit?.status }}",
+              "type": "string"
+            },
+            {
+              "id": "out5",
+              "name": "ack_997_edi",
+              "value": "={{ $('2. Map 850 Lines -> 856 ASN Shipment Plan').item.json.inbound_997_ack }}",
+              "type": "string"
+            },
+            {
+              "id": "out6",
+              "name": "zebra_gs1_128_zpl",
+              "value": "={{ $json.combined_zpl || $json.cartons?.map(c => c.zpl_source).join('\\n\\n') }}",
+              "type": "string"
+            },
+            {
+              "id": "out7",
+              "name": "carton_count",
+              "value": "={{ $json.summary?.carton_count || $json.cartons?.length || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "out8",
+              "name": "carton_pdf_base64",
+              "value": "={{ $json.pdf_base64 || '' }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "set-final-warehouse-bundle",
+      "name": "5. Bundle 997 ACK + 856 ASN + Zebra ZPL Print Pack",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1560, 480]
+    }
+  ],
+  "connections": {
+    "Receive Retail EDI 850 PO": {
+      "main": [
+        [
+          {
+            "node": "1. Parse EDI 850 PO & Auto-997 (EDI Bridge)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Parse EDI 850 PO & Auto-997 (EDI Bridge)": {
+      "main": [
+        [
+          {
+            "node": "2. Map 850 Lines -> 856 ASN Shipment Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Map 850 Lines -> 856 ASN Shipment Plan": {
+      "main": [
+        [
+          {
+            "node": "3. Compile X12 856 ASN & GS1 Payloads (EDI Bridge)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Compile X12 856 ASN & GS1 Payloads (EDI Bridge)": {
+      "main": [
+        [
+          {
+            "node": "4. Generate GS1-128 ZPL & 4x6 Carton PDF (Label & DocuForge)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Generate GS1-128 ZPL & 4x6 Carton PDF (Label & DocuForge)": {
+      "main": [
+        [
+          {
+            "node": "5. Bundle 997 ACK + 856 ASN + Zebra ZPL Print Pack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    { "name": "EDI 850" },
+    { "name": "EDI 856 ASN" },
+    { "name": "GS1-128" },
+    { "name": "ZPL" },
+    { "name": "3PL Warehouse" },
+    { "name": "Apify" }
+  ]
+}

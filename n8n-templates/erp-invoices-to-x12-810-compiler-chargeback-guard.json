@@ -1,0 +1,208 @@
+{
+  "name": "ERP & Shopify Wholesale Invoices -> Zero-Error ANSI X12 810 Compiler (Exact-Cent TDS01 Gate)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧾 ERP / Wholesale JSON -> Retailer-Compliant ANSI X12 810 Commercial Invoice\n\nEliminate AP payment holds and $100–$500 invoice variance chargebacks at Walmart, Amazon Vendor Central, Target, and Home Depot.\n\n### What This Workflow Does\n1. Receives clean invoice JSON from NetSuite, Shopify B2B, Odoo, QuickBooks, or Airtable.\n2. Compiles strictly compliant **ANSI X12 810** via **EDI Supply-Chain Bridge** (`BigInt` exact integer-cent `TDS01`, `SAC05` freight/discounts, `TXI02` tax, exact `CTT01/CTT02` and `SE01` counts — self-audited in `<15ms`).\n3. Gates transmission on `compliance_audit.status === \"PASS\"` before forwarding the raw `.edi` payload to your SFTP/AS2 connector.\n\n### Setup (60 Seconds)\n- Get a free Apify account (**$5/mo free credits included** — compiles **~1,000 invoices/month free**): https://apify.com/recallradar-hq/edi-supply-chain-bridge\n- Create 1 **Generic Header Auth** credential (`Authorization: Bearer YOUR_APIFY_TOKEN`) on the HTTP Request node.",
+        "height": 360,
+        "width": 560,
+        "color": 6
+      },
+      "id": "sticky-810-compiler-guide",
+      "name": "X12 810 Compiler Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [120, 60]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "erp-invoice-to-x12-810",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-erp-invoice",
+      "name": "Receive ERP Invoice JSON",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 480],
+      "webhookId": "erp-invoice-to-x12-810"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://recallradar-hq--edi-supply-chain-bridge.apify.actor/api/v1/compile",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ documentType: '810', interchange: $json.body?.interchange || $json.interchange || { senderId: 'SUPPLIER01', receiverId: 'RETAILER01', controlNumber: '4001' }, invoice: $json.body?.invoice || $json.invoice || $json.body, prettyLineBreaks: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "http-compile-810",
+      "name": "Compile & Self-Audit X12 810 (<15ms)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 480]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-810-pass",
+              "leftValue": "={{ $json.compliance_audit?.status }}",
+              "rightValue": "PASS",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-810-passed",
+      "name": "Exact-Cent TDS01 & SE01 Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 480]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "i1",
+              "name": "status",
+              "value": "READY_FOR_AS2_TRANSMISSION",
+              "type": "string"
+            },
+            {
+              "id": "i2",
+              "name": "invoice_number",
+              "value": "={{ $json.document_number }}",
+              "type": "string"
+            },
+            {
+              "id": "i3",
+              "name": "po_number",
+              "value": "={{ $json.po_number }}",
+              "type": "string"
+            },
+            {
+              "id": "i4",
+              "name": "tds_total_amount",
+              "value": "={{ $json.tds_total_amount }}",
+              "type": "string"
+            },
+            {
+              "id": "i5",
+              "name": "segment_count_se01",
+              "value": "={{ $json.segment_count_se01 }}",
+              "type": "number"
+            },
+            {
+              "id": "i6",
+              "name": "x12_810_edi",
+              "value": "={{ $json.edi_text }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "set-810-ready",
+      "name": "Prepare X12 810 AS2 Dispatch Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1020, 360]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "status",
+              "value": "INVOICE_BLOCKED_REVIEW_REQUIRED",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "audit_errors",
+              "value": "={{ $json.compliance_audit?.errors || [] }}",
+              "type": "array"
+            }
+          ]
+        }
+      },
+      "id": "set-810-blocked",
+      "name": "Quarantine Invalid Invoice",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1020, 600]
+    }
+  ],
+  "connections": {
+    "Receive ERP Invoice JSON": {
+      "main": [
+        [
+          {
+            "node": "Compile & Self-Audit X12 810 (<15ms)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile & Self-Audit X12 810 (<15ms)": {
+      "main": [
+        [
+          {
+            "node": "Exact-Cent TDS01 & SE01 Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exact-Cent TDS01 & SE01 Passed?": {
+      "main": [
+        [
+          {
+            "node": "Prepare X12 810 AS2 Dispatch Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quarantine Invalid Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    { "name": "EDI 810" },
+    { "name": "Invoice Automation" },
+    { "name": "Walmart" },
+    { "name": "Amazon Vendor Central" },
+    { "name": "Apify" }
+  ]
+}

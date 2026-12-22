@@ -1,0 +1,19 @@
+{
+  "servers": {
+    "edi-supply-chain-bridge": {
+      "type": "http",
+      "url": "https://mcp.apify.com/?actors=recallradar-hq/edi-supply-chain-bridge",
+      "headers": {
+        "Authorization": "Bearer ${input:apify_api_token}"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "apify_api_token",
+      "type": "promptString",
+      "description": "Apify API Token (includes $5/mo free credits)",
+      "password": true
+    }
+  ]
+}

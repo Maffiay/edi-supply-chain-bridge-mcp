@@ -1,0 +1,232 @@
+{
+  "name": "Walmart & Amazon EDI 850/810 Chargeback Pre-Flight Auditor + Auto 997 ACK",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🛡️ EDI 850 / 810 Chargeback Pre-Flight Auditor & Auto 997 ACK\n\nEliminate $50–$500 retailer EDI syntax & invoice chargebacks before documents ever hit Walmart, Amazon Vendor Central, or Target AS2 gateways.\n\n### Setup (60 Seconds, $0 Server Maintenance)\n1. Create a free Apify account (**$5/mo free credits included** — processes **~1,000 EDI transactions/month free**): https://apify.com/recallradar-hq/edi-supply-chain-bridge\n2. In n8n, create a **Generic Header Auth** credential (`Authorization: Bearer YOUR_APIFY_TOKEN`) and attach it to the HTTP Request node.\n3. POST any raw ANSI X12 (`850`/`856`/`810`) or UN/EDIFACT (`ORDERS`/`DESADV`/`INVOIC`) payload to the Webhook URL.\n4. Clean `PASS` documents return structured business JSON + ready-to-send `997` ACK; any `CHARGEBACK_RISK_ERRORS` (e.g. `SE01` mismatch or `TDS01` cent variance) automatically route to your Slack alert branch!",
+        "height": 340,
+        "width": 520,
+        "color": 4
+      },
+      "id": "sticky-edi-audit-intro",
+      "name": "Setup & Free Credits Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 80]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "edi-inbound-audit",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-inbound-edi",
+      "name": "Receive Inbound EDI Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 480],
+      "webhookId": "edi-inbound-chargeback-audit"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://recallradar-hq--edi-supply-chain-bridge.apify.actor/api/v1/parse",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ edi: $json.body?.edi || $json.edi || $json.body, autoGenerate997: true }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "http-edi-parse-audit",
+      "name": "Parse & Chargeback-Audit EDI (<15ms)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 480]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-audit-pass",
+              "leftValue": "={{ $json.overall_audit_status }}",
+              "rightValue": "PASS",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-audit-passed",
+      "name": "Chargeback Pre-Flight Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [760, 480]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "status",
+              "value": "READY_FOR_ERP_AND_997_TRANSMISSION",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "standard",
+              "value": "={{ $json.standard }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "document_type",
+              "value": "={{ $json.transactions[0]?.transaction_set_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "document_number",
+              "value": "={{ $json.transactions[0]?.document_number }}",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "total_amount",
+              "value": "={{ $json.transactions[0]?.total_amount }}",
+              "type": "string"
+            },
+            {
+              "id": "a6",
+              "name": "semantic_document",
+              "value": "={{ $json.transactions[0]?.document }}",
+              "type": "object"
+            },
+            {
+              "id": "a7",
+              "name": "ack_997_edi",
+              "value": "={{ $json.ack_997?.ack_997_edi || '' }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "set-clean-erp-payload",
+      "name": "Format Clean ERP Order + 997 ACK",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1060, 360]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "alert_severity",
+              "value": "CHARGEBACK_RISK_BLOCKED",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "document_number",
+              "value": "={{ $json.transactions[0]?.document_number }}",
+              "type": "string"
+            },
+            {
+              "id": "e3",
+              "name": "estimated_fine_exposure",
+              "value": "={{ $json.transactions[0]?.estimated_chargeback_exposure_usd }}",
+              "type": "string"
+            },
+            {
+              "id": "e4",
+              "name": "chargeback_errors",
+              "value": "={{ $json.transactions[0]?.compliance_audit?.errors }}",
+              "type": "array"
+            },
+            {
+              "id": "e5",
+              "name": "rejected_997_edi",
+              "value": "={{ $json.ack_997?.ack_997_edi || '' }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "set-chargeback-alert",
+      "name": "Format Chargeback Rejection Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1060, 600]
+    }
+  ],
+  "connections": {
+    "Receive Inbound EDI Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse & Chargeback-Audit EDI (<15ms)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Chargeback-Audit EDI (<15ms)": {
+      "main": [
+        [
+          {
+            "node": "Chargeback Pre-Flight Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chargeback Pre-Flight Passed?": {
+      "main": [
+        [
+          {
+            "node": "Format Clean ERP Order + 997 ACK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Chargeback Rejection Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    { "name": "EDI" },
+    { "name": "Supply Chain" },
+    { "name": "Walmart" },
+    { "name": "Amazon Vendor Central" },
+    { "name": "Apify" }
+  ]
+}
