@@ -16,3 +16,11 @@ https://mcp.apify.com/?actors=recallradar-hq/edi-supply-chain-bridge
 ## Apify Store & Documentation
 - **Apify Store**: https://apify.com/recallradar-hq/edi-supply-chain-bridge
 - **Pricing**: Pay-Per-Event (`$0.005` per EDI transaction / `$0.01` per MCP tool call; every Apify account includes `$5/mo` free credits).
+
+## Free n8n Cloud Workflows
+
+Import directly from [`n8n-templates/`](./n8n-templates/):
+- [`02-edi-856-to-zpl-warehouse-pipeline.json`](./n8n-templates/02-edi-856-to-zpl-warehouse-pipeline.json) — Enterprise 31-node dual-meter pipeline: Webhook + SFTP ANSI X12 856 ingestion, segment/SSCC-18 chargeback audit + S3 quarantine gate, offline ZPL-to-4x6-PDF rendering via Label & DocuForge, parallel Google Drive + AWS S3 archival, Slack manifest & `Error Trigger`.
+- [`dual-meter-edi-850-to-856-asn-and-gs1-zpl-carton-labels.json`](./n8n-templates/dual-meter-edi-850-to-856-asn-and-gs1-zpl-carton-labels.json)
+- [`erp-invoices-to-x12-810-compiler-chargeback-guard.json`](./n8n-templates/erp-invoices-to-x12-810-compiler-chargeback-guard.json)
+- [`retail-edi-850-810-chargeback-audit-auto-997.json`](./n8n-templates/retail-edi-850-810-chargeback-audit-auto-997.json)
