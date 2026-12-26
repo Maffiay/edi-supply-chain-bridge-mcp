@@ -24,3 +24,9 @@ Import directly from [`n8n-templates/`](./n8n-templates/):
 - [`dual-meter-edi-850-to-856-asn-and-gs1-zpl-carton-labels.json`](./n8n-templates/dual-meter-edi-850-to-856-asn-and-gs1-zpl-carton-labels.json)
 - [`erp-invoices-to-x12-810-compiler-chargeback-guard.json`](./n8n-templates/erp-invoices-to-x12-810-compiler-chargeback-guard.json)
 - [`retail-edi-850-810-chargeback-audit-auto-997.json`](./n8n-templates/retail-edi-850-810-chargeback-audit-auto-997.json)
+
+## Free Live Browser Tools & Related MCP Servers by RecallRadar HQ
+
+- **Free Browser Tools Hub (Zero Login, HTTPS)**: https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/
+  - [OutboundArmor Email Gateway Checker](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/) · [Polymarket vs. Kalshi Arbitrage Calculator](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/polymarket-kalshi-arbitrage/) · [GEO/AEO & `llms.txt` Auditor](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/geo-aeo-llms-auditor/) · [2026–2027 LLM API & GPU Cost Calculator](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/llm-gpu-cost-calculator/) · [SupplyGuard Agentic Mesh](https://maffiay.github.io/outbound-armor-b2b-domain-kyb-mcp/tools/supplyguard-mesh/)
+- **All Live Apify MCP Actors (`recallradar-hq`)**: [Apify Storefront](https://apify.com/recallradar-hq) · [RecallRadar FDA/CPSC](https://apify.com/recallradar-hq/recall-radar-us-gov-monitor) · [Label & DocuForge ZPL/PDF](https://apify.com/recallradar-hq/label-docuforge-zpl-pdf) · [OutboundArmor KYB](https://apify.com/recallradar-hq/outbound-armor-domain-kyb-probe)
