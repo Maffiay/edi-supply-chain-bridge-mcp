@@ -1,5 +1,7 @@
 # EDI Supply-Chain Bridge MCP Server
 
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/maffiay/edi-supply-chain-bridge-mcp)
+
 Zero-latency (`<15ms`), stateless, zero-external-network **ANSI X12 (850, 855, 856, 810, 997)** & **UN/EDIFACT (ORDERS, DESADV, INVOIC)** parser, chargeback compliance auditor, reverse 856 ASN / 810 Invoice compiler, and 997 ACK generator hosted on Apify MCP Gateway.
 
 ## Hosted MCP Endpoint (Ready for Claude, Cursor, n8n AI Agent & VS Code)
